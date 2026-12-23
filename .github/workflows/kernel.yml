@@ -181,7 +181,7 @@ jobs:
           make ARCH=arm64 LOCALVERSION= -j$(nproc) Image
 
       - name: Save ccache
-        if: always() && steps.build.outcome != 'skipped'
+        #if: always() && steps.build.outcome != 'skipped'
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CCACHE_DIR }}
