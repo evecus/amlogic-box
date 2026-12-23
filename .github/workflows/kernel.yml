@@ -97,6 +97,9 @@ jobs:
       # 手动触发用 inputs.version; 定时触发用 check 检测到的版本
       KVERSION: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || needs.check.outputs.version }}
       KSIGN: ${{ github.event.inputs.kernel_sign || 'alice' }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@v4
         with:
@@ -123,8 +126,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex libssl-dev libelf-dev \
-            dwarves kmod cpio zstd lz4 udev initramfs-tools u-boot-tools rsync jq
+            dwarves kmod cpio zstd lz4 udev initramfs-tools u-boot-tools rsync jq ccache
+          echo "/usr/lib/ccache" >> "$GITHUB_PATH"
 
+      - name: Restore ccache
+      - name: Restore ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-${{ env.KVERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # 优先复用同版本缓存, 否则取最近一次任意版本的缓存
+          restore-keys: |
+            ccache-${{ runner.arch }}-${{ env.KVERSION }}-
+            ccache-${{ runner.arch }}-
+            
       - name: Configure kernel (defconfig + slim-amlogic + amlogic fragments)
         working-directory: linux
         run: |
@@ -164,6 +179,13 @@ jobs:
         working-directory: linux
         run: |
           make ARCH=arm64 LOCALVERSION= -j$(nproc) Image
+
+      - name: Save ccache
+        if: always() && steps.build.outcome != 'skipped'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.arch }}-${{ env.KVERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Verify Image text_offset (must be 0x1080000)
         working-directory: linux
